@@ -37,8 +37,9 @@ import com.ygurgen.sesdegistirici.audio.LiveEngine;
 import com.ygurgen.sesdegistirici.audio.Player;
 import com.ygurgen.sesdegistirici.audio.Recorder;
 import com.ygurgen.sesdegistirici.audio.Wav;
-import com.ygurgen.sesdegistirici.dsp.OfflineShifter;
 import com.ygurgen.sesdegistirici.dsp.VoicePreset;
+import com.ygurgen.sesdegistirici.dsp.VoiceProcessor;
+import com.ygurgen.sesdegistirici.dsp.VoiceSettings;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -69,8 +70,8 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Mode mode = Mode.RECORD;
-    private VoicePreset preset = VoicePreset.KADIN;
-    private float semitones = VoicePreset.KADIN.semitones;
+    private VoicePreset preset = VoicePreset.KADIN;   // null = Özel
+    private VoiceSettings settings = VoicePreset.KADIN.settings;
 
     private float[] source;     // orijinal ses
     private float[] processed;  // değiştirilmiş ses
@@ -84,8 +85,8 @@ public class MainActivity extends Activity {
     // Görünümler
     private final Map<Mode, Button> tabs = new EnumMap<>(Mode.class);
     private final Map<VoicePreset, Button> presetButtons = new EnumMap<>(VoicePreset.class);
-    private TextView pitchLabel;
-    private SeekBar pitchBar;
+    private TextView tuneTitle;
+    private Slider pitchS, formantS, bassS, brightS;
     private LinearLayout recordPanel, livePanel, filePanel, resultCard;
     private Button recordBtn, liveBtn, fileBtn;
     private Button playOrigBtn, playNewBtn, saveBtn, shareBtn;
@@ -134,35 +135,32 @@ public class MainActivity extends Activity {
         LinearLayout r1 = horizontal(), r2 = horizontal();
         addPreset(r1, VoicePreset.KADIN, "👩 Kadın");
         addPreset(r1, VoicePreset.ERKEK, "👨 Erkek");
-        addPreset(r2, VoicePreset.INCE, "🐭 İnce");
-        addPreset(r2, VoicePreset.KALIN, "🐻 Kalın");
+        addPreset(r2, VoicePreset.INCE, "🔼 İnce");
+        addPreset(r2, VoicePreset.KALIN, "🔽 Kalın");
         root.addView(r1, matchWrap());
         root.addView(r2, matchWrap());
         LinearLayout r3 = horizontal();
         addPreset(r3, VoicePreset.NORMAL, "Normal (değişiklik yok)");
         root.addView(r3, matchWrap());
 
-        // İnce ayar
+        // Ayarlar
         LinearLayout tune = card();
-        pitchLabel = text("", 15, TEXT, true);
-        tune.addView(pitchLabel);
-        pitchBar = new SeekBar(this);
-        pitchBar.setMax(240);
-        pitchBar.setPadding(dp(8), dp(12), dp(8), dp(6));
-        pitchBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                if (!fromUser) return;
-                semitones = (p - 120) / 10f;
-                updatePitchLabel();
-                onVoiceChanged(true);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
-        });
-        tune.addView(pitchBar, matchWrap());
-        TextView hint = text("Kalın ◀  ton ince ayarı  ▶ İnce", 12, MUTED, false);
-        hint.setGravity(Gravity.CENTER);
-        tune.addView(hint, matchWrap());
+        LinearLayout th = horizontal();
+        th.setGravity(Gravity.CENTER_VERTICAL);
+        tuneTitle = text("", 15, TEXT, true);
+        th.addView(tuneTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button reset = smallButton("Sıfırla", CARD2, TEXT);
+        reset.setOnClickListener(v -> selectPreset(preset != null ? preset : VoicePreset.NORMAL));
+        th.addView(reset, new LinearLayout.LayoutParams(dp(96), dp(40)));
+        tune.addView(th, matchWrap());
+        pitchS = new Slider(tune, "Ses perdesi (ton)", VoiceSettings.PITCH_MIN, VoiceSettings.PITCH_MAX, 0.5f,
+                "yarım ton", "◀ Kalın", "İnce ▶", v -> settings = settings.withPitch(v));
+        formantS = new Slider(tune, "Tını / gırtlak (kalınlık)", VoiceSettings.FORMANT_MIN, VoiceSettings.FORMANT_MAX, 0.5f,
+                "", "◀ İri, erkeksi", "Narin, kadınsı ▶", v -> settings = settings.withFormant(v));
+        bassS = new Slider(tune, "Bas", VoiceSettings.EQ_MIN, VoiceSettings.EQ_MAX, 1f,
+                "dB", "◀ Az", "Çok ▶", v -> settings = settings.withBass(v));
+        brightS = new Slider(tune, "Parlaklık", VoiceSettings.EQ_MIN, VoiceSettings.EQ_MAX, 1f,
+                "dB", "◀ Boğuk", "Net ▶", v -> settings = settings.withBright(v));
         root.addView(tune, cardParams());
 
         // Mod panelleri
@@ -275,28 +273,49 @@ public class MainActivity extends Activity {
 
     private void selectPreset(VoicePreset p) {
         preset = p;
-        semitones = p.semitones;
-        pitchBar.setProgress(Math.round(semitones * 10) + 120);
-        updatePitchLabel();
+        settings = p.settings;
+        pitchS.set(settings.pitch);
+        formantS.set(settings.formant);
+        bassS.set(settings.bass);
+        brightS.set(settings.bright);
+        refreshPresetButtons();
+        updateTuneTitle();
+        onVoiceChanged(false);
+    }
+
+    /** Kullanıcı bir kaydırıcıyı oynattı: profil "Özel" olur. */
+    private void onSliderChanged() {
+        preset = null;
+        for (VoicePreset vp : VoicePreset.values()) {
+            if (vp.settings.sameAs(settings)) { preset = vp; break; }
+        }
+        refreshPresetButtons();
+        updateTuneTitle();
+        onVoiceChanged(true);
+    }
+
+    private void refreshPresetButtons() {
         for (Map.Entry<VoicePreset, Button> e : presetButtons.entrySet()) {
-            boolean on = e.getKey() == p;
+            boolean on = e.getKey() == preset;
             GradientDrawable d = round(on ? PINK : CARD, 14);
             if (!on) d.setStroke(dp(1), CARD2);
             e.getValue().setBackground(d);
             e.getValue().setTextColor(on ? Color.WHITE : TEXT);
         }
-        onVoiceChanged(false);
     }
 
-    private void updatePitchLabel() {
-        String s = String.format(Locale.US, "%+.1f", semitones);
-        pitchLabel.setText("Ton: " + s + " yarım ton  •  " + preset.label);
+    private String presetLabel() {
+        return preset != null ? preset.label : "Özel";
+    }
+
+    private void updateTuneTitle() {
+        tuneTitle.setText("AYARLAR  •  " + presetLabel());
     }
 
     /** Profil veya ton değişti: canlıya anında uygula, kayıtlı sesi yeniden işle. */
     private void onVoiceChanged(boolean debounce) {
         if (live != null && live.isRunning()) {
-            live.setVoice(semitones, preset);
+            live.setVoice(settings);
             return;
         }
         if (source != null) {
@@ -361,7 +380,7 @@ public class MainActivity extends Activity {
         player.stop();
         clearResult();
         live = new LiveEngine(SR, MAX_SECONDS);
-        live.setVoice(semitones, preset);
+        live.setVoice(settings);
         live.start(new LiveEngine.Listener() {
             @Override public void onLevel(float level, float sec) {
                 ui.post(() -> {
@@ -470,23 +489,22 @@ public class MainActivity extends Activity {
         player.stop();
         final int gen = ++processGen;
         final float[] src = source;
-        final float st = semitones;
-        final VoicePreset ps = preset;
+        final VoiceSettings vs = settings;
+        final String label = presetLabel();
         processed = null;
         setResultButtons(false);
         processBar.setProgress(0);
         resultStatus.setText("İşleniyor…");
         new Thread(() -> {
             try {
-                float[] out = OfflineShifter.process(src, SR, st, ps, f -> ui.post(() -> {
+                float[] out = VoiceProcessor.process(src, SR, vs, f -> ui.post(() -> {
                     if (gen == processGen) processBar.setProgress((int) (f * 100));
                 }));
                 ui.post(() -> {
                     if (gen != processGen) return;
                     processed = out;
                     processBar.setProgress(100);
-                    resultStatus.setText("Hazır: " + ps.label + " (" + String.format(Locale.US, "%+.1f", st)
-                            + ")  •  " + time(out.length / (float) SR));
+                    resultStatus.setText("Hazır: " + label + "  •  " + time(out.length / (float) SR));
                     setResultButtons(true);
                 });
             } catch (OutOfMemoryError e) {
@@ -546,7 +564,7 @@ public class MainActivity extends Activity {
 
     private String outName() {
         String ts = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        String p = preset.name().toLowerCase(Locale.US);
+        String p = preset != null ? preset.name().toLowerCase(Locale.US) : "ozel";
         return "ses_" + p + "_" + ts + ".wav";
     }
 
@@ -775,5 +793,67 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f);
         lp.setMargins(dp(4), dp(4), dp(4), dp(4));
         return lp;
+    }
+
+    // ------------------------------------------------------------------ Kaydırıcı
+
+    private interface FloatSetter {
+        void set(float v);
+    }
+
+    /** Başlık + değer + SeekBar + iki uç açıklaması. */
+    private final class Slider {
+        private final float min, step;
+        private final String unit, title;
+        private final TextView label;
+        private final SeekBar bar;
+        private float value;
+
+        Slider(LinearLayout parent, String title, float min, float max, float step,
+               String unit, String left, String right, FloatSetter setter) {
+            this.min = min;
+            this.step = step;
+            this.unit = unit;
+            this.title = title;
+            label = text("", 14, TEXT, false);
+            label.setPadding(0, dp(14), 0, 0);
+            parent.addView(label);
+            bar = new SeekBar(MainActivity.this);
+            bar.setMax(Math.round((max - min) / step));
+            bar.setPadding(dp(10), dp(10), dp(10), dp(4));
+            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(CYAN));
+            bar.setThumbTintList(android.content.res.ColorStateList.valueOf(PINK));
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar sb, int prog, boolean fromUser) {
+                    value = Slider.this.min + prog * Slider.this.step;
+                    show();
+                    if (fromUser) {
+                        setter.set(value);
+                        onSliderChanged();
+                    }
+                }
+                @Override public void onStartTrackingTouch(SeekBar sb) { }
+                @Override public void onStopTrackingTouch(SeekBar sb) { }
+            });
+            parent.addView(bar, matchWrap());
+            LinearLayout hints = horizontal();
+            TextView l = text(left, 11, MUTED, false);
+            TextView r = text(right, 11, MUTED, false);
+            r.setGravity(Gravity.END);
+            hints.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            hints.addView(r, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            parent.addView(hints, matchWrap());
+        }
+
+        void set(float v) {
+            value = v;
+            bar.setProgress(Math.round((v - min) / step));
+            show();
+        }
+
+        private void show() {
+            String num = step < 1f ? String.format(Locale.US, "%+.1f", value) : String.format(Locale.US, "%+d", Math.round(value));
+            label.setText(title + ":  " + num + (unit.isEmpty() ? "" : " " + unit));
+        }
     }
 }

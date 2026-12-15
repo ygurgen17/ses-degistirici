@@ -7,8 +7,9 @@ import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
 
-import com.ygurgen.sesdegistirici.dsp.LiveShifter;
-import com.ygurgen.sesdegistirici.dsp.VoicePreset;
+import com.ygurgen.sesdegistirici.dsp.PsolaShifter;
+import com.ygurgen.sesdegistirici.dsp.ToneEq;
+import com.ygurgen.sesdegistirici.dsp.VoiceSettings;
 
 /** Mikrofon → ton kaydırıcı → hoparlör/kulaklık. Çıkışı da kaydeder. */
 public final class LiveEngine {
@@ -20,7 +21,8 @@ public final class LiveEngine {
 
     private final int sr;
     private final int maxSeconds;
-    private final LiveShifter shifter;
+    private final PsolaShifter shifter;
+    private final ToneEq eq;
     private volatile boolean running;
     private Thread thread;
     private final FloatList inRec, outRec;
@@ -28,13 +30,15 @@ public final class LiveEngine {
     public LiveEngine(int sr, int maxSeconds) {
         this.sr = sr;
         this.maxSeconds = maxSeconds;
-        this.shifter = new LiveShifter(sr);
+        this.shifter = new PsolaShifter(sr);
+        this.eq = new ToneEq(sr);
         this.inRec = new FloatList(sr * 10);
         this.outRec = new FloatList(sr * 10);
     }
 
-    public void setVoice(float semitones, VoicePreset preset) {
-        shifter.setVoice(semitones, preset, sr);
+    public void setVoice(VoiceSettings s) {
+        shifter.setRatios(s.pitchRatio(), s.formantRatio());
+        eq.set(s.bass, s.bright);
     }
 
     public boolean isRunning() { return running; }
@@ -76,8 +80,15 @@ public final class LiveEngine {
                     for (int i = 0; i < n; i++) fb[i] = sb[i] / 32768f;
                     if (inRec.size() < max) inRec.add(fb, n);
                     shifter.process(fb, n);
+                    eq.process(fb, 0, n);
                     for (int i = 0; i < n; i++) {
-                        float v = Math.max(-1f, Math.min(1f, fb[i]));
+                        float v = fb[i];
+                        float av = Math.abs(v);
+                        if (av > 0.8f) { // yumuşak sınırlayıcı (sürekli, eğim 1)
+                            float c = 0.8f + 0.2f * (float) Math.tanh((av - 0.8f) / 0.2f);
+                            v = v > 0 ? c : -c;
+                        }
+                        fb[i] = v;
                         peak = Math.max(peak, Math.abs(v));
                         sb[i] = (short) (v * 32767f);
                     }
@@ -106,5 +117,12 @@ public final class LiveEngine {
 
     public float[] recordedInput() { return inRec.toArray(); }
 
-    public float[] recordedOutput() { return outRec.toArray(); }
+    /** Gecikme payı atılmış çıkış kaydı (girişle hizalı). */
+    public float[] recordedOutput() {
+        float[] a = outRec.toArray();
+        int L = Math.min(shifter.latency, a.length);
+        float[] r = new float[a.length - L];
+        System.arraycopy(a, L, r, 0, r.length);
+        return r;
+    }
 }
