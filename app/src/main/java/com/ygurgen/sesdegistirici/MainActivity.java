@@ -37,6 +37,7 @@ import com.ygurgen.sesdegistirici.audio.LiveEngine;
 import com.ygurgen.sesdegistirici.audio.Player;
 import com.ygurgen.sesdegistirici.audio.Recorder;
 import com.ygurgen.sesdegistirici.audio.Wav;
+import com.ygurgen.sesdegistirici.dsp.PsolaShifter;
 import com.ygurgen.sesdegistirici.dsp.VoicePreset;
 import com.ygurgen.sesdegistirici.dsp.VoiceProcessor;
 import com.ygurgen.sesdegistirici.dsp.VoiceSettings;
@@ -75,6 +76,7 @@ public class MainActivity extends Activity {
 
     private float[] source;     // orijinal ses
     private float[] processed;  // değiştirilmiş ses
+    private float sourceF0 = -1f; // kaynağın ölçülen perdesi (Hz); -1 = henüz ölçülmedi
     private int processGen = 0;
 
     private Recorder recorder;
@@ -310,6 +312,9 @@ public class MainActivity extends Activity {
 
     private void updateTuneTitle() {
         tuneTitle.setText("AYARLAR  •  " + presetLabel());
+        pitchS.setTitle(settings.isAuto()
+                ? "Perde ince ayarı (otomatik ~" + Math.round(settings.targetHz) + " Hz üstüne)"
+                : "Ses perdesi (ton)");
     }
 
     /** Profil veya ton değişti: canlıya anında uygula, kayıtlı sesi yeniden işle. */
@@ -379,13 +384,16 @@ public class MainActivity extends Activity {
         }
         player.stop();
         clearResult();
-        live = new LiveEngine(SR, MAX_SECONDS);
+        final LiveEngine engine = new LiveEngine(SR, MAX_SECONDS);
+        live = engine;
         live.setVoice(settings);
         live.start(new LiveEngine.Listener() {
             @Override public void onLevel(float level, float sec) {
                 ui.post(() -> {
                     liveLevel.setProgress((int) (Math.min(1f, level * 1.5f) * 100));
-                    liveStatus.setText("Canlı  •  " + time(sec) + "  (durdurunca kaydedebilirsin)");
+                    float f0 = engine.estimatedF0();
+                    String f = f0 > 0 ? "  •  sesin ~" + Math.round(f0) + " Hz" : "  •  sesin ölçülüyor…";
+                    liveStatus.setText("Canlı  •  " + time(sec) + f + "\nDurdurunca kaydedebilirsin.");
                 });
             }
             @Override public void onError(String msg) {
@@ -412,6 +420,7 @@ public class MainActivity extends Activity {
         liveStatus.setText("Durdu. Konuşmanın kaydı aşağıda.");
         if (keepResult && in.length > SR / 2) {
             source = in;
+            sourceF0 = -1f;
             processed = out;
             processGen++;
             resultCard.setVisibility(View.VISIBLE);
@@ -479,6 +488,7 @@ public class MainActivity extends Activity {
 
     private void setSource(float[] data) {
         source = data;
+        sourceF0 = -1f;
         processed = null;
         resultCard.setVisibility(View.VISIBLE);
         reprocess();
@@ -491,20 +501,28 @@ public class MainActivity extends Activity {
         final float[] src = source;
         final VoiceSettings vs = settings;
         final String label = presetLabel();
+        final float knownF0 = sourceF0;
         processed = null;
         setResultButtons(false);
         processBar.setProgress(0);
         resultStatus.setText("İşleniyor…");
         new Thread(() -> {
             try {
-                float[] out = VoiceProcessor.process(src, SR, vs, f -> ui.post(() -> {
+                final float f0 = knownF0 >= 0f ? knownF0 : PsolaShifter.medianF0(src, SR);
+                ui.post(() -> { if (source == src) sourceF0 = f0; });
+                float[] out = VoiceProcessor.process(src, SR, vs, f0, f -> ui.post(() -> {
                     if (gen == processGen) processBar.setProgress((int) (f * 100));
                 }));
                 ui.post(() -> {
                     if (gen != processGen) return;
                     processed = out;
                     processBar.setProgress(100);
-                    resultStatus.setText("Hazır: " + label + "  •  " + time(out.length / (float) SR));
+                    String info = "Hazır: " + label + "  •  " + time(out.length / (float) SR);
+                    if (f0 > 0) {
+                        float res = f0 * VoiceSettings.ratio(vs.totalSemitones(f0));
+                        info += "\nSenin sesin ~" + Math.round(f0) + " Hz → yeni ses ~" + Math.round(res) + " Hz";
+                    }
+                    resultStatus.setText(info);
                     setResultButtons(true);
                 });
             } catch (OutOfMemoryError e) {
@@ -804,7 +822,8 @@ public class MainActivity extends Activity {
     /** Başlık + değer + SeekBar + iki uç açıklaması. */
     private final class Slider {
         private final float min, step;
-        private final String unit, title;
+        private final String unit;
+        private String title;
         private final TextView label;
         private final SeekBar bar;
         private float value;
@@ -848,6 +867,11 @@ public class MainActivity extends Activity {
         void set(float v) {
             value = v;
             bar.setProgress(Math.round((v - min) / step));
+            show();
+        }
+
+        void setTitle(String t) {
+            title = t;
             show();
         }
 

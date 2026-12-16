@@ -1,16 +1,18 @@
 package com.ygurgen.sesdegistirici.dsp;
 
 /**
- * Hazır profiller. Değerler insan sesi aralığında tutuldu:
- * cinsiyet değişimi = perde + tını (formant) birlikte; yalnızca perde kaydırmak
- * "inceltilmiş erkek / kalınlaştırılmış kadın" etkisi verir.
+ * Hazır profiller.
+ * Kadın / Erkek: kişinin kendi perdesi ölçülür ve yetişkin kadın (~200 Hz) / erkek (~110 Hz)
+ * perdesine getirilir; böylece zaten ince sesi olan biri "çocuk sesi"ne kaymaz.
+ * Tını kaydırması yetişkin kadın-erkek farkı kadar (~%12) tutuldu; fazlası çocuk tınısı verir.
+ * İnce / Kalın: kişinin kendi sesine göre hafif kaydırma.
  */
 public enum VoicePreset {
-    NORMAL("Normal", new VoiceSettings(0f, 0f, 0f, 0f)),
-    KADIN("Kadın", new VoiceSettings(7f, 3f, -4f, 3f)),
-    ERKEK("Erkek", new VoiceSettings(-6f, -3f, 3f, -2f)),
-    INCE("İnce", new VoiceSettings(4f, 1.5f, -2f, 2f)),
-    KALIN("Kalın", new VoiceSettings(-4f, -2f, 4f, -1f));
+    NORMAL("Normal", new VoiceSettings(0f, 0f, 0f, 0f, 0f)),
+    KADIN("Kadın", new VoiceSettings(200f, 0f, 2f, -2f, 1f)),
+    ERKEK("Erkek", new VoiceSettings(110f, 0f, -2f, 2f, -1f)),
+    INCE("İnce", new VoiceSettings(0f, 3f, 1f, -1f, 1f)),
+    KALIN("Kalın", new VoiceSettings(0f, -3f, -1.5f, 2f, 0f));
 
     public final String label;
     public final VoiceSettings settings;

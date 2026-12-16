@@ -37,6 +37,13 @@ public final class PsolaShifter {
     private final float unvoicedT;
 
     private volatile float pitchRatio = 1f, formantRatio = 1f;
+    private volatile float targetHz = 0f;   // >0: otomatik hedef perde
+
+    // kişinin perde tahmini (log-Hz, üstel ortalama)
+    private double logF0 = Math.log(130);
+    private int voicedSeen;
+    private volatile float f0Estimate = 0f;
+    private float prevT = -1f;
 
     public PsolaShifter(int sr) {
         this.sr = sr;
@@ -56,9 +63,15 @@ public final class PsolaShifter {
     }
 
     public void setRatios(float pitch, float formant) {
-        pitchRatio = Math.max(0.5f, Math.min(2f, pitch));
+        pitchRatio = Math.max(0.45f, Math.min(2.2f, pitch));
         formantRatio = Math.max(FMIN, Math.min(1.45f, formant));
     }
+
+    /** Canlı mod: >0 ise perde oranı = hedef / ölçülen perde × pitchRatio. */
+    public void setAutoTarget(float hz) { targetHz = Math.max(0f, hz); }
+
+    /** Şu ana kadar ölçülen konuşma perdesi (Hz); henüz yoksa 0. */
+    public float estimatedF0() { return f0Estimate; }
 
     /** n örnek alır, aynı diziye n örnek (gecikmeli) yazar. */
     public void process(float[] io, int n) {
@@ -98,10 +111,52 @@ public final class PsolaShifter {
             }
             int k = (int) (framesDone & TM);
             float T = detect();
+            if (T > 0) {
+                // oktav hatası düzeltme: bir önceki ötümlü kareye göre ~2 kat sıçrama
+                if (prevT > 0) {
+                    float r = T / prevT;
+                    if (r > 1.75f && r < 2.3f) T *= 0.5f;
+                    else if (r > 0.43f && r < 0.57f) T *= 2f;
+                }
+                prevT = T;
+                trackF0(sr / T);
+            } else {
+                prevT = -1f;
+            }
             trackV[k] = T > 0;
             trackT[k] = T > 0 ? T : unvoicedT;
             framesDone++;
         }
+    }
+
+    private void trackF0(float f) {
+        double lf = Math.log(f);
+        voicedSeen++;
+        if (voicedSeen > 60 && Math.abs(lf - logF0) > 0.55) return; // aykırı değer (oktav vb.)
+        double a = voicedSeen < 120 ? 1.0 / voicedSeen : 1.0 / 400.0; // ~2.3 sn zaman sabiti
+        logF0 += a * (lf - logF0);
+        if (voicedSeen >= 20) f0Estimate = (float) Math.exp(logF0);
+    }
+
+    /** Tüm kayıttan ortanca konuşma perdesi (Hz); ses bulunamazsa 0. */
+    public static float medianF0(float[] x, int sr) {
+        PsolaShifter p = new PsolaShifter(sr);
+        int step = 1024;
+        int segLen = p.dbuf.length * DEC;
+        float[] vals = new float[x.length / step + 1];
+        int n = 0;
+        for (int start = 0; start + segLen <= x.length; start += step) {
+            for (int i = 0; i < p.dbuf.length; i++) {
+                float s = 0;
+                for (int j = 0; j < DEC; j++) s += x[start + i * DEC + j];
+                p.dbuf[i] = s / DEC;
+            }
+            float T = p.detect();
+            if (T > 0) vals[n++] = sr / T;
+        }
+        if (n < 5) return 0f;
+        java.util.Arrays.sort(vals, 0, n);
+        return vals[n / 2];
     }
 
     /** YIN; ötümlü ise periyot (tam hızda örnek), değilse -1. */
@@ -164,7 +219,14 @@ public final class PsolaShifter {
     }
 
     private void render() {
-        final float P = pitchRatio, F = formantRatio;
+        final float F = formantRatio;
+        float P = pitchRatio;
+        float tgt = targetHz;
+        if (tgt > 0f) {
+            float f0 = f0Estimate > 0f ? f0Estimate : 130f;
+            float auto = Math.max(0.56f, Math.min(1.78f, tgt / f0)); // ±10 yarım ton
+            P = Math.max(0.45f, Math.min(2.2f, P * auto));
+        }
         while (om + renderLead <= inCount) {
             // sentez işaretine en yakın analiz işaretini seç
             while (true) {

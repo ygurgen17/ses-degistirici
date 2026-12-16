@@ -6,37 +6,52 @@ public final class VoiceSettings {
     public static final float FORMANT_MIN = -6f, FORMANT_MAX = 6f;   // yarım ton (tını)
     public static final float EQ_MIN = -12f, EQ_MAX = 12f;           // dB
 
-    /** Ses perdesi (yarım ton): + ince, − kalın. */
+    /**
+     * Hedef perde (Hz). 0 değilse kişinin kendi sesi ölçülür ve ses bu perdeye getirilir;
+     * {@link #pitch} bu hedefin üstüne ince ayar olarak eklenir.
+     */
+    public final float targetHz;
+    /** Perde (yarım ton): hedef yoksa doğrudan kaydırma, hedef varsa ince ayar. */
     public final float pitch;
-    /** Tını / gırtlak boyu (yarım ton): + kadın/çocuk tınısı, − iri erkek tınısı. */
+    /** Tını / gırtlak boyu (yarım ton): + kadınsı, − erkeksi. */
     public final float formant;
     /** Bas (dB). */
     public final float bass;
     /** Parlaklık / tiz (dB). */
     public final float bright;
 
-    public VoiceSettings(float pitch, float formant, float bass, float bright) {
+    public VoiceSettings(float targetHz, float pitch, float formant, float bass, float bright) {
+        this.targetHz = Math.max(0f, targetHz);
         this.pitch = clamp(pitch, PITCH_MIN, PITCH_MAX);
         this.formant = clamp(formant, FORMANT_MIN, FORMANT_MAX);
         this.bass = clamp(bass, EQ_MIN, EQ_MAX);
         this.bright = clamp(bright, EQ_MIN, EQ_MAX);
     }
 
-    public VoiceSettings withPitch(float v) { return new VoiceSettings(v, formant, bass, bright); }
-    public VoiceSettings withFormant(float v) { return new VoiceSettings(pitch, v, bass, bright); }
-    public VoiceSettings withBass(float v) { return new VoiceSettings(pitch, formant, v, bright); }
-    public VoiceSettings withBright(float v) { return new VoiceSettings(pitch, formant, bass, v); }
+    public VoiceSettings withPitch(float v) { return new VoiceSettings(targetHz, v, formant, bass, bright); }
+    public VoiceSettings withFormant(float v) { return new VoiceSettings(targetHz, pitch, v, bass, bright); }
+    public VoiceSettings withBass(float v) { return new VoiceSettings(targetHz, pitch, formant, v, bright); }
+    public VoiceSettings withBright(float v) { return new VoiceSettings(targetHz, pitch, formant, bass, v); }
 
-    public float pitchRatio() { return (float) Math.pow(2, pitch / 12.0); }
-    public float formantRatio() { return (float) Math.pow(2, formant / 12.0); }
+    public boolean isAuto() { return targetHz > 0f; }
 
-    public boolean isNeutral() {
-        return Math.abs(pitch) < 0.01f && Math.abs(formant) < 0.01f
-                && Math.abs(bass) < 0.01f && Math.abs(bright) < 0.01f;
+    /** Hedef perdeye ulaşmak için gereken toplam kaydırma (yarım ton). f0 ≤ 0 ise yalnızca ince ayar. */
+    public float totalSemitones(float userF0) {
+        float s = pitch;
+        if (isAuto() && userF0 > 0f) {
+            float auto = (float) (12.0 * Math.log(targetHz / userF0) / Math.log(2));
+            s += clamp(auto, -10f, 10f);
+        }
+        return clamp(s, -14f, 14f);
     }
 
+    public float formantRatio() { return (float) Math.pow(2, formant / 12.0); }
+
+    public static float ratio(float semitones) { return (float) Math.pow(2, semitones / 12.0); }
+
     public boolean sameAs(VoiceSettings o) {
-        return o != null && Math.abs(pitch - o.pitch) < 0.01f && Math.abs(formant - o.formant) < 0.01f
+        return o != null && Math.abs(targetHz - o.targetHz) < 0.5f
+                && Math.abs(pitch - o.pitch) < 0.01f && Math.abs(formant - o.formant) < 0.01f
                 && Math.abs(bass - o.bass) < 0.01f && Math.abs(bright - o.bright) < 0.01f;
     }
 

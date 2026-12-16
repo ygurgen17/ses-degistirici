@@ -37,11 +37,15 @@ public final class LiveEngine {
     }
 
     public void setVoice(VoiceSettings s) {
-        shifter.setRatios(s.pitchRatio(), s.formantRatio());
+        shifter.setAutoTarget(s.targetHz);
+        shifter.setRatios(VoiceSettings.ratio(s.pitch), s.formantRatio());
         eq.set(s.bass, s.bright);
     }
 
     public boolean isRunning() { return running; }
+
+    /** Canlıda ölçülen konuşma perdesi (Hz); henüz yoksa 0. */
+    public float estimatedF0() { return shifter.estimatedF0(); }
 
     @SuppressLint("MissingPermission")
     public void start(final Listener l) {

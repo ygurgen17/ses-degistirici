@@ -9,10 +9,13 @@ public final class VoiceProcessor {
 
     private VoiceProcessor() {}
 
-    public static float[] process(float[] x, int sr, VoiceSettings s, Progress progress) {
+    /**
+     * @param userF0 kişinin ölçülmüş perdesi (Hz, {@link PsolaShifter#medianF0}); bilinmiyorsa 0.
+     */
+    public static float[] process(float[] x, int sr, VoiceSettings s, float userF0, Progress progress) {
         float[] out = new float[x.length];
         PsolaShifter ps = new PsolaShifter(sr);
-        ps.setRatios(s.pitchRatio(), s.formantRatio());
+        ps.setRatios(VoiceSettings.ratio(s.totalSemitones(userF0)), s.formantRatio());
         int L = ps.latency;
         long total = (long) x.length + L;
         float[] buf = new float[2048];

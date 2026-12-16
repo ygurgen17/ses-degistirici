@@ -10,12 +10,17 @@ Sesi **Kadın**, **Erkek**, **İnce** veya **Kalın** yapan Android uygulaması.
 ## Ayarlar
 | Ayar | Aralık | Ne yapar |
 |---|---|---|
-| Ses perdesi (ton) | -12 / +12 yarım ton | Sesin ne kadar ince/kalın *notada* olduğu |
+| Ses perdesi (ton) | -12 / +12 yarım ton | Kadın/Erkek'te otomatik hedefin üstüne ince ayar, diğerlerinde doğrudan kaydırma |
 | Tını / gırtlak | -6 / +6 yarım ton | Gırtlak boyu hissi: kadınsı ↔ erkeksi tını |
 | Bas | -12 / +12 dB | Alt frekans gövdesi |
 | Parlaklık | -12 / +12 dB | Netlik / boğukluk |
 
-Profiller (perde, tını, bas, parlaklık): Kadın (+7, +3, -4, +3) • Erkek (-6, -3, +3, -2) • İnce (+4, +1.5, -2, +2) • Kalın (-4, -2, +4, -1)
+Profiller:
+- **Kadın**: sesin perdesi ölçülür ve ~200 Hz'e getirilir; tını +2, bas -2, parlaklık +1
+- **Erkek**: ~110 Hz'e getirilir; tını -2, bas +2, parlaklık -1
+- **İnce**: +3 yarım ton, tını +1 • **Kalın**: -3 yarım ton, tını -1.5
+
+Otomatik hedef sayesinde zaten ince sesi olan biri Kadın profilinde çocuk sesine kaymaz.
 Kaydedilen dosyalar: `Müzik/SesDegistirici/`
 
 ## İndir
