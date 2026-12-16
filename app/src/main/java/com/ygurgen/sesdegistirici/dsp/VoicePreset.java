@@ -9,7 +9,7 @@ package com.ygurgen.sesdegistirici.dsp;
  */
 public enum VoicePreset {
     NORMAL("Normal", new VoiceSettings(0f, 0f, 0f, 0f, 0f)),
-    KADIN("Kadın", new VoiceSettings(200f, 0f, 2f, -2f, 1f)),
+    KADIN("Kadın", new VoiceSettings(195f, 0f, 2f, -2f, 1f)),
     ERKEK("Erkek", new VoiceSettings(110f, 0f, -2f, 2f, -1f)),
     INCE("İnce", new VoiceSettings(0f, 3f, 1f, -1f, 1f)),
     KALIN("Kalın", new VoiceSettings(0f, -3f, -1.5f, 2f, 0f));

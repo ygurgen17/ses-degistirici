@@ -16,7 +16,7 @@ Sesi **Kadın**, **Erkek**, **İnce** veya **Kalın** yapan Android uygulaması.
 | Parlaklık | -12 / +12 dB | Netlik / boğukluk |
 
 Profiller:
-- **Kadın**: sesin perdesi ölçülür ve ~200 Hz'e getirilir; tını +2, bas -2, parlaklık +1
+- **Kadın**: sesin perdesi ölçülür ve ~195 Hz'e getirilir; tını +2, bas -2, parlaklık +1
 - **Erkek**: ~110 Hz'e getirilir; tını -2, bas +2, parlaklık -1
 - **İnce**: +3 yarım ton, tını +1 • **Kalın**: -3 yarım ton, tını -1.5
 
