@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
 
         TextView title = text("Ses Değiştirici", 26, TEXT, true);
         root.addView(title);
-        TextView sub = text("Kadın • Erkek • İnce • Kalın", 14, CYAN, false);
+        TextView sub = text("4 kadın • 4 erkek sesi • ince • kalın", 14, CYAN, false);
         sub.setPadding(0, dp(2), 0, dp(16));
         root.addView(sub);
 
@@ -133,16 +133,17 @@ public class MainActivity extends Activity {
         root.addView(tabRow, matchWrap());
 
         // Ses profilleri
-        root.addView(section("SES PROFİLİ"));
-        LinearLayout r1 = horizontal(), r2 = horizontal();
-        addPreset(r1, VoicePreset.KADIN, "👩 Kadın");
-        addPreset(r1, VoicePreset.ERKEK, "👨 Erkek");
-        addPreset(r2, VoicePreset.INCE, "🔼 İnce");
-        addPreset(r2, VoicePreset.KALIN, "🔽 Kalın");
-        root.addView(r1, matchWrap());
-        root.addView(r2, matchWrap());
+        root.addView(section("KADIN SESLERİ"));
+        presetRow(root, VoicePreset.KADIN_GENC, "👩 Genç", VoicePreset.KADIN, "👩 Doğal");
+        presetRow(root, VoicePreset.KADIN_OLGUN, "👩 Olgun", VoicePreset.KADIN_PES, "👩 Pes");
+        root.addView(section("ERKEK SESLERİ"));
+        presetRow(root, VoicePreset.ERKEK_GENC, "👨 Genç", VoicePreset.ERKEK, "👨 Doğal");
+        presetRow(root, VoicePreset.ERKEK_OLGUN, "👨 Olgun", VoicePreset.ERKEK_BAS, "👨 Bas");
+        root.addView(section("DİĞER"));
         LinearLayout r3 = horizontal();
-        addPreset(r3, VoicePreset.NORMAL, "Normal (değişiklik yok)");
+        addPreset(r3, VoicePreset.INCE, "🔼 İnce");
+        addPreset(r3, VoicePreset.KALIN, "🔽 Kalın");
+        addPreset(r3, VoicePreset.NORMAL, "Normal");
         root.addView(r3, matchWrap());
 
         // Ayarlar
@@ -241,14 +242,22 @@ public class MainActivity extends Activity {
         row.addView(b, weight());
     }
 
+    private void presetRow(LinearLayout root, VoicePreset a, String la, VoicePreset b, String lb) {
+        LinearLayout r = horizontal();
+        addPreset(r, a, la);
+        addPreset(r, b, lb);
+        root.addView(r, matchWrap());
+    }
+
     private void addPreset(LinearLayout row, VoicePreset p, String label) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(p == VoicePreset.NORMAL ? 14 : 17);
+        boolean small = p == VoicePreset.NORMAL || p == VoicePreset.INCE || p == VoicePreset.KALIN;
+        b.setTextSize(small ? 15 : 17);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setStateListAnimator(null);
-        int h = p == VoicePreset.NORMAL ? 44 : 64;
+        int h = small ? 50 : 58;
         b.setOnClickListener(v -> selectPreset(p));
         presetButtons.put(p, b);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(h), 1f);
