@@ -18,19 +18,20 @@ android {
 
     signingConfigs {
         release {
-            storeFile rootProject.file('signing/ses.keystore')
-            storePassword 'ses-android'
-            keyAlias 'ses'
-            keyPassword 'ses-android'
+            // Anahtar ve şifre GitHub Secrets'tan gelir, depoda tutulmaz
+            def ksPath = System.getenv("KEYSTORE_PATH")
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias 'ses'
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.release
-        }
-        debug {
             signingConfig signingConfigs.release
         }
     }
